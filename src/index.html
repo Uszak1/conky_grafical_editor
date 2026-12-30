@@ -1,0 +1,305 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8" />
+  <title>Conky Editor</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="app">
+    <aside id="sidebar-left">
+      <div id="left-collapsed-rail">
+        <button id="left-expand-btn" class="tool-btn" title="Rozwiń panel">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="13 17 18 12 13 7"/><polyline points="6 17 11 12 6 7"/></svg>
+        </button>
+        <div class="vertical-label">Bloczki</div>
+      </div>
+
+      <div id="sidebar-content">
+        <div id="sidebar-top">
+          <div id="palette-view" class="sidebar-view">
+            <div class="panel-head">
+              <h2>Bloczki</h2>
+              <div class="head-actions">
+                <button id="btn-new-block" class="small">+ Nowy</button>
+                <button id="left-collapse-btn" class="icon-btn" title="Zwiń panel">
+                  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="11 17 6 12 11 7"/><polyline points="18 17 13 12 18 7"/></svg>
+                </button>
+              </div>
+            </div>
+            <div id="palette-list"></div>
+          </div>
+
+          <div id="block-editor-view" class="sidebar-view hidden">
+            <div class="panel-head">
+              <button id="be-back" class="small secondary">← Bloczki</button>
+              <h2 id="block-editor-title">Edytuj bloczek</h2>
+              <button id="left-collapse-btn-editor" class="icon-btn" title="Zwiń panel">
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="11 17 6 12 11 7"/><polyline points="18 17 13 12 18 7"/></svg>
+              </button>
+            </div>
+            <div class="editor-body">
+              <div class="form-grid editor-meta">
+                <label>Nazwa<input id="be-name" type="text"></label>
+                <label>ID<input id="be-id" type="text" placeholder="auto"></label>
+                <div class="row">
+                  <label>Szerokość<input id="be-width" type="number" min="10"></label>
+                  <label>Wysokość<input id="be-height" type="number" min="10"></label>
+                </div>
+                <button id="be-autosize" class="small secondary" type="button">Dopasuj rozmiar</button>
+              </div>
+
+              <div class="elements-header">
+                <h4>Elementy bloczka</h4>
+                <button id="be-add-element" class="small" type="button">+ Element</button>
+              </div>
+              <div id="be-elements"></div>
+            </div>
+            <div class="editor-actions">
+              <button id="be-cancel" class="secondary">Anuluj</button>
+              <button id="be-save">Zapisz bloczek</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="objects-panel">
+          <div class="objects-head">
+            <div class="objects-title">
+              <h2>Obiekty</h2>
+              <span id="objects-count" class="count-badge">0</span>
+            </div>
+            <button id="toggle-object-details" class="icon-btn" title="Pokaż/ukryj szczegóły obiektu">⚙</button>
+          </div>
+          <div id="objects-list"></div>
+          <div id="object-details" class="hidden"></div>
+        </div>
+      </div>
+    </aside>
+
+    <div id="resizer-left" class="resizer" title="Zmień szerokość panelu"></div>
+
+    <div id="tool-strip">
+      <button class="tool-btn" id="tool-zoomin" title="Przybliż">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><line x1="11" y1="8" x2="11" y2="14"/><line x1="8" y1="11" x2="14" y2="11"/></svg>
+      </button>
+      <button class="tool-btn" id="tool-zoomout" title="Oddal">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><line x1="8" y1="11" x2="14" y2="11"/></svg>
+      </button>
+      <div id="zoom-label">100%</div>
+      <div class="strip-sep"></div>
+      <button class="tool-btn" id="tool-fit" title="Dopasuj do okna">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></svg>
+      </button>
+      <button class="tool-btn" id="tool-100" title="Skala 1:1">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><text x="12" y="15" text-anchor="middle" font-size="8" font-weight="bold" fill="currentColor" stroke="none" font-family="system-ui, sans-serif">1:1</text></svg>
+      </button>
+      <div class="strip-sep"></div>
+      <button class="tool-btn" id="tool-select" title="Zaznaczanie (przeciągnij na tle, aby zaznaczyć obszar)">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4l7 16 2.5-6.5L20 11z"/></svg>
+      </button>
+      <button class="tool-btn" id="tool-selectzoom" title="Zaznacz obszar do przybliżenia">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="14" height="14" rx="1" stroke-dasharray="3 2"/><circle cx="16" cy="16" r="4"/><line x1="19" y1="19" x2="22" y2="22"/></svg>
+      </button>
+      <button class="tool-btn" id="tool-pan" title="Przesuń widok">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 11V6a2 2 0 0 0-4 0v5"/><path d="M14 10V4a2 2 0 0 0-4 0v6"/><path d="M10 10.5V6a2 2 0 0 0-4 0v8"/><path d="M18 8a2 2 0 0 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></svg>
+      </button>
+    </div>
+
+    <main id="canvas-wrap">
+      <div id="toolbar">
+        <button id="btn-save">Zapisz projekt</button>
+        <button id="btn-load">Wczytaj projekt</button>
+        <button id="btn-export">Eksport Lua</button>
+        <span class="spacer"></span>
+        <button id="btn-settings">Pulpit i Conky</button>
+      </div>
+
+      <div id="arrange-bar">
+        <div class="arrange-group" title="Wyrównanie zaznaczonych bloków między sobą (min. 2)">
+          <button class="arr-btn" id="align-left" title="Wyrównaj do lewej (zaznaczenie)" disabled>
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><line x1="4" y1="3" x2="4" y2="21"/><rect x="7" y="6" width="12" height="4"/><rect x="7" y="14" width="8" height="4"/></svg>
+          </button>
+          <button class="arr-btn" id="align-center-h" title="Wyśrodkuj w poziomie (zaznaczenie)" disabled>
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="3" x2="12" y2="21"/><rect x="5" y="6" width="14" height="4"/><rect x="7" y="14" width="10" height="4"/></svg>
+          </button>
+          <button class="arr-btn" id="align-right" title="Wyrównaj do prawej (zaznaczenie)" disabled>
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><line x1="20" y1="3" x2="20" y2="21"/><rect x="5" y="6" width="12" height="4"/><rect x="9" y="14" width="8" height="4"/></svg>
+          </button>
+          <button class="arr-btn" id="align-top" title="Wyrównaj do góry (zaznaczenie)" disabled>
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="4" x2="21" y2="4"/><rect x="6" y="7" width="4" height="12"/><rect x="14" y="7" width="4" height="8"/></svg>
+          </button>
+          <button class="arr-btn" id="align-center-v" title="Wyśrodkuj w pionie (zaznaczenie)" disabled>
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="12" x2="21" y2="12"/><rect x="6" y="5" width="4" height="14"/><rect x="14" y="7" width="4" height="10"/></svg>
+          </button>
+          <button class="arr-btn" id="align-bottom" title="Wyrównaj do dołu (zaznaczenie)" disabled>
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="20" x2="21" y2="20"/><rect x="6" y="5" width="4" height="12"/><rect x="14" y="9" width="4" height="8"/></svg>
+          </button>
+        </div>
+
+        <div class="arrange-sep"></div>
+
+        <div class="arrange-group" title="Równe odstępy między zaznaczonymi blokami (min. 3) / w ramce (min. 2)">
+          <button class="arr-btn" id="distribute-h" title="Równe odstępy poziomo (między zaznaczonymi)" disabled>
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="6" width="4" height="12"/><rect x="10" y="6" width="4" height="12"/><rect x="17" y="6" width="4" height="12"/></svg>
+          </button>
+          <button class="arr-btn" id="distribute-v" title="Równe odstępy pionowo (między zaznaczonymi)" disabled>
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><rect x="6" y="3" width="12" height="4"/><rect x="6" y="10" width="12" height="4"/><rect x="6" y="17" width="12" height="4"/></svg>
+          </button>
+          <button class="arr-btn" id="distribute-frame-h" title="Równe odstępy poziomo w całej ramce Conky" disabled>
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="4" width="20" height="16" stroke-dasharray="2 2"/><rect x="4" y="8" width="3" height="8" fill="currentColor"/><rect x="11" y="8" width="3" height="8" fill="currentColor"/><rect x="17" y="8" width="3" height="8" fill="currentColor"/></svg>
+          </button>
+          <button class="arr-btn" id="distribute-frame-v" title="Równe odstępy pionowo w całej ramce Conky" disabled>
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="2" width="16" height="20" stroke-dasharray="2 2"/><rect x="8" y="4" width="8" height="3" fill="currentColor"/><rect x="8" y="11" width="8" height="3" fill="currentColor"/><rect x="8" y="17" width="8" height="3" fill="currentColor"/></svg>
+          </button>
+        </div>
+
+        <div class="arrange-sep"></div>
+
+        <div class="arrange-group" title="Wyrównanie do obszaru Conky (1 lub więcej)">
+          <button class="arr-btn" id="frame-left" title="Do lewej krawędzi obszaru Conky" disabled>
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="3" x2="3" y2="21"/><rect x="6" y="7" width="12" height="10"/></svg>
+          </button>
+          <button class="arr-btn" id="frame-center-h" title="Wyśrodkuj w poziomie w obszarze Conky" disabled>
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="3" x2="12" y2="21" stroke-dasharray="2 2"/><rect x="6" y="7" width="12" height="10"/></svg>
+          </button>
+          <button class="arr-btn" id="frame-right" title="Do prawej krawędzi obszaru Conky" disabled>
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><line x1="21" y1="3" x2="21" y2="21"/><rect x="6" y="7" width="12" height="10"/></svg>
+          </button>
+          <button class="arr-btn" id="frame-top" title="Do górnej krawędzi obszaru Conky" disabled>
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="3" x2="21" y2="3"/><rect x="7" y="6" width="10" height="12"/></svg>
+          </button>
+          <button class="arr-btn" id="frame-center-v" title="Wyśrodkuj w pionie w obszarze Conky" disabled>
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="12" x2="21" y2="12" stroke-dasharray="2 2"/><rect x="7" y="6" width="10" height="12"/></svg>
+          </button>
+          <button class="arr-btn" id="frame-bottom" title="Do dolnej krawędzi obszaru Conky" disabled>
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="21" x2="21" y2="21"/><rect x="7" y="6" width="10" height="12"/></svg>
+          </button>
+          <button class="arr-btn" id="frame-center-both" title="Wyśrodkuj w poziomie i pionie w obszarze Conky" disabled>
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="3" x2="12" y2="21" stroke-dasharray="2 2"/><line x1="3" y1="12" x2="21" y2="12" stroke-dasharray="2 2"/><rect x="8" y="8" width="8" height="8"/></svg>
+          </button>
+        </div>
+
+        <div class="arrange-sep"></div>
+
+        <div class="arrange-group">
+          <button class="arr-btn" id="merge-blocks" title="Połącz zaznaczone bloczki w jeden nowy bloczek (min. 2)" disabled>
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="8" height="8"/><rect x="13" y="12" width="8" height="8"/><path d="M11 12h2v2"/></svg>
+          </button>
+        </div>
+
+        <div class="arrange-sep"></div>
+
+        <div class="arrange-group group-swatches" id="group-swatches" title="Grupy kolorystyczne (dla zaznaczonych obiektów)">
+          <!-- generowane dynamicznie w JS -->
+        </div>
+      </div>
+
+      <div id="canvas-viewport">
+        <div id="desktop-stage">
+          <div id="desktop-screen">
+            <div id="conky-frame">
+              <div id="conky-frame-label"></div>
+              <div id="guides-layer"></div>
+              <div id="blocks-layer"></div>
+            </div>
+          </div>
+        </div>
+        <div id="zoom-rect"></div>
+        <div id="marquee-rect"></div>
+      </div>
+    </main>
+  </div>
+
+  <div id="export-modal" class="modal">
+    <div class="modal-box">
+      <h3>Eksport Lua</h3>
+      <textarea id="export-output" readonly></textarea>
+      <div class="modal-actions">
+        <button id="export-save" class="secondary">Zapisz do pliku…</button>
+        <button id="export-copy">Kopiuj</button>
+        <button id="export-close">Zamknij</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="settings-modal" class="modal">
+    <div class="modal-box modal-medium">
+      <h3>Pulpit i ustawienia Conky</h3>
+      <div class="form-grid">
+        <label>Rozdzielczość pulpitu (szer. × wys.)
+          <div class="row">
+            <input id="s-desktop-w" type="number" min="640" step="10">
+            <span>×</span>
+            <input id="s-desktop-h" type="number" min="480" step="10">
+          </div>
+        </label>
+
+        <label>Tapeta
+          <select id="s-wallpaper-preset">
+            <option value="preset:dusk">Zachód (domyślna)</option>
+            <option value="preset:mountains">Góry</option>
+            <option value="preset:dark">Ciemny gradient</option>
+            <option value="preset:light">Jasny gradient</option>
+            <option value="custom">Własny obraz…</option>
+          </select>
+        </label>
+
+        <label>Własna tapeta (plik obrazu)
+          <input id="s-wallpaper-file" type="file" accept="image/*">
+        </label>
+
+        <hr>
+
+        <label>Pozycja okna Conky
+          <select id="s-alignment">
+            <option value="top_left">Lewy górny róg</option>
+            <option value="top_middle">Środek u góry</option>
+            <option value="top_right">Prawy górny róg</option>
+            <option value="middle_left">Lewy środek</option>
+            <option value="middle_middle">Środek</option>
+            <option value="middle_right">Prawy środek</option>
+            <option value="bottom_left">Lewy dolny róg</option>
+            <option value="bottom_middle">Środek u dołu</option>
+            <option value="bottom_right">Prawy dolny róg</option>
+          </select>
+        </label>
+
+        <div class="row">
+          <label>Odstęp poziomy<input id="s-gap-x" type="number"></label>
+          <label>Odstęp pionowy<input id="s-gap-y" type="number"></label>
+        </div>
+
+        <div class="row">
+          <label>Minimalna szerokość<input id="s-min-w" type="number" min="100"></label>
+          <label>Minimalna wysokość<input id="s-min-h" type="number" min="100"></label>
+        </div>
+
+        <div class="row">
+          <label>Odświeżanie (sekundy)<input id="s-update" type="number" step="0.1" min="0.1"></label>
+          <label>Domyślny kolor<input id="s-default-color" type="text"></label>
+        </div>
+
+        <div class="row checks">
+          <label><input id="s-bg" type="checkbox"> Rysuj tło</label>
+          <label><input id="s-transparent" type="checkbox"> Przezroczyste okno</label>
+          <label><input id="s-xft" type="checkbox"> Wygładzanie czcionek</label>
+        </div>
+
+        <div class="settings-note" id="settings-path-note">
+          Ustawienia zapisują się automatycznie do domyślnej konfiguracji.
+        </div>
+      </div>
+      <div class="modal-actions">
+        <button id="settings-reset-defaults" class="secondary">Przywróć domyślne</button>
+        <button id="settings-cancel">Anuluj</button>
+        <button id="settings-save">Zapisz</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="drag-ghost" class="hidden"></div>
+  <div id="cursor-badge" class="hidden"></div>
+  <div id="toast"></div>
+  <script src="main.js"></script>
+</body>
+</html>
