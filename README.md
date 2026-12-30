@@ -1,7 +1,19 @@
-# Tauri + Vanilla
+# Conky Graphical Editor
+Nothing big yet and everything in Polish xd,
+interface is still lacking a lot of features (like shortcuts).
+not sure how to activate - new to rust - but sht like ts should work:
+install rust and cargo
+'''
+curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
+cargo install create-tauri-app --locked
+cargo create-tauri-app
+'''
+then copy repository and compile:
+'''
+git cone https://github.com/Uszak1/conky_grafical_editor
+cd conky-editor
+cargo tauri dev
+'''
+next it should be ready, activate again with the last line
 
-This template should help get you started developing with Tauri in vanilla HTML, CSS and Javascript.
-
-## Recommended IDE Setup
-
-- [VS Code](https://code.visualstudio.com/) + [Tauri](https://marketplace.visualstudio.com/items?itemName=tauri-apps.tauri-vscode) + [rust-analyzer](https://marketplace.visualstudio.com/items?itemName=rust-lang.rust-analyzer)
+Open for anyone's help
