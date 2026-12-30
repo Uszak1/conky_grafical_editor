@@ -32,7 +32,15 @@ const state = {
     detailsOpen: false,
   },
   dragActive: false,
+  clipboard: null,
+  projectPath: null,
+  lastExportType: null,
+  dirty: false,
+  defaultInterface: 'wlan0',
 };
+
+const history = { undo: [], redo: [], max: 30 };
+let allowClose = false;
 
 const WALLPAPER_PRESETS = {
   'preset:dusk':
@@ -50,6 +58,7 @@ const DEFAULT_CONFIG_FALLBACK = {
   minimum_width: 1335, minimum_height: 800,
   update_interval: 1.0, default_color: '',
   background: true, own_window_transparent: true, use_xft: true,
+  dpi: 72,
 };
 const DEFAULT_DESKTOP_FALLBACK = { width: 1920, height: 1080, wallpaper: 'preset:dusk' };
 const DEFAULT_THEME_FALLBACK = { colors: {}, fonts: {}, default_font: 'DejaVu Sans Mono:size=12' };
@@ -79,6 +88,8 @@ function groupInfo(groupId) {
   return GROUP_COLORS.find((g) => g.id === groupId) || null;
 }
 
+/* =========================== INIT =========================== */
+
 async function init() {
   let defaults = null;
   try {
@@ -94,8 +105,6 @@ async function init() {
   state.desktop = deepClone(defaults?.desktop || DEFAULT_DESKTOP_FALLBACK);
   state.blocksLib = deepClone(defaults?.blocks || []);
 
-  // Wczytaj domyślny plik konfiguracyjny z Tauri (jeśli istnieje)
-  let loadedPath = null;
   try {
     if (window.__TAURI__?.core) {
       const savedJson = await window.__TAURI__.core.invoke('load_default_config');
@@ -116,7 +125,6 @@ async function init() {
         if (saved.desktop) {
           state.desktop = { ...state.desktop, ...saved.desktop };
         }
-        // Scal bloczki: domyślne z blocks.json + zapisane/nowe z default-config.json
         if (Array.isArray(saved.blocksLib)) {
           const merged = [...state.blocksLib];
           for (const b of saved.blocksLib) {
@@ -132,6 +140,19 @@ async function init() {
     console.warn('Nie udało się wczytać default-config:', err);
   }
 
+  // Wykryj interfejs sieciowy (raz, przy starcie)
+  try {
+    if (window.__TAURI__?.core) {
+      const iface = await window.__TAURI__.core.invoke('detect_network_interface');
+      if (iface && typeof iface === 'string') {
+        state.defaultInterface = iface;
+        console.log('[init] Wykryty interfejs sieciowy:', iface);
+      }
+    }
+  } catch (err) {
+    console.warn('Nie udało się wykryć interfejsu sieciowego:', err);
+  }
+
   renderPalette();
   renderGroupSwatches();
   setupPanels();
@@ -141,6 +162,9 @@ async function init() {
   setupSettingsModal();
   setupBlockEditor();
   setupToolStrip();
+  setupKeyboardShortcuts();
+  setupCloseHandler();
+  startAutoSave();
 
   fitToViewport();
   if (typeof ResizeObserver !== 'undefined') {
@@ -148,12 +172,22 @@ async function init() {
     ro.observe($('canvas-viewport'));
   }
   window.addEventListener('resize', () => fitToViewport());
+  window.addEventListener('beforeunload', () => {
+    if (state.dirty) persistDefaultConfig(true);
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden' && state.dirty) {
+      persistDefaultConfig(true);
+    }
+  });
 
   renderCanvas();
   renderObjectsList();
   updateObjectDetails();
   updateArrangeButtons();
 }
+
+/* =========================== PERSIST =========================== */
 
 async function persistDefaultConfig(silent = true, explicitPathNote = false) {
   try {
@@ -168,6 +202,7 @@ async function persistDefaultConfig(silent = true, explicitPathNote = false) {
     const path = await window.__TAURI__.core.invoke('save_default_config', {
       content: JSON.stringify(payload, null, 2),
     });
+    state.dirty = false;
     if (!silent) {
       showToast('Zapisano domyślną konfigurację: ' + path);
     }
@@ -181,6 +216,103 @@ async function persistDefaultConfig(silent = true, explicitPathNote = false) {
     if (!silent) showToast('Nie udało się zapisać domyślnej konfiguracji: ' + err);
     return null;
   }
+}
+
+/* =========================== HISTORIA =========================== */
+
+function snapshotState() {
+  return deepClone({
+    placed: state.placed,
+    blocksLib: state.blocksLib,
+    theme: state.theme,
+    config: state.config,
+    desktop: state.desktop,
+    selectedIds: state.selectedIds,
+  });
+}
+
+function pushHistory() {
+  state.dirty = true;
+  history.undo.push(snapshotState());
+  if (history.undo.length > history.max) history.undo.shift();
+  history.redo = [];
+}
+
+function restoreState(snap) {
+  state.placed = deepClone(snap.placed);
+  state.blocksLib = deepClone(snap.blocksLib);
+  state.theme = deepClone(snap.theme);
+  state.config = deepClone(snap.config);
+  state.desktop = deepClone(snap.desktop);
+  state.selectedIds = deepClone(snap.selectedIds);
+  state.selectedId = state.selectedIds.length
+    ? state.selectedIds[state.selectedIds.length - 1]
+    : null;
+  applyDesktopLayout();
+  renderPalette();
+  renderCanvas();
+  renderObjectsList();
+  updateObjectDetails();
+  updateArrangeButtons();
+  if (state.editor.active) renderBlockElementsList();
+}
+
+function undo() {
+  if (!history.undo.length) { showToast('Brak zmian do cofnięcia'); return; }
+  history.redo.push(snapshotState());
+  restoreState(history.undo.pop());
+  state.dirty = true;
+  showToast('Cofnięto');
+}
+
+function redo() {
+  if (!history.redo.length) { showToast('Brak zmian do ponowienia'); return; }
+  history.undo.push(snapshotState());
+  restoreState(history.redo.pop());
+  state.dirty = true;
+  showToast('Ponowiono');
+}
+
+/* =========================== AUTOSAVE =========================== */
+
+let autoSaveTimer = null;
+
+function startAutoSave() {
+  if (!window.__TAURI__?.core) return;
+  if (autoSaveTimer) clearInterval(autoSaveTimer);
+  autoSaveTimer = setInterval(() => {
+    if (!state.dirty) return;
+    persistDefaultConfig(true);
+  }, 30000);
+}
+
+/* =========================== ZAMYKANIE OKNA =========================== */
+
+function setupCloseHandler() {
+  if (!window.__TAURI__?.event || !window.__TAURI__?.window) return;
+  const appWindow = window.__TAURI__.window.getCurrentWindow();
+
+  window.__TAURI__.event.listen('close-requested', async () => {
+    if (allowClose) {
+      await appWindow.destroy();
+      return;
+    }
+    if (!state.dirty) {
+      allowClose = true;
+      await appWindow.destroy();
+      return;
+    }
+    const save = confirm(
+      'Masz niezapisane zmiany.\n\n' +
+      'OK = Zapisz projekt i zamknij\n' +
+      'Anuluj = Nie zamykaj'
+    );
+    if (!save) return;
+    await saveProject(false);
+    if (state.dirty) return; // zapis anulowany lub nieudany
+    allowClose = true;
+    await appWindow.destroy();
+  });
 }
 
 /* =========================== PANELE / RESIZER =========================== */
@@ -384,6 +516,11 @@ function setupToolStrip() {
   $('tool-select').addEventListener('click', () => setTool('select'));
   $('tool-selectzoom').addEventListener('click', () => setTool('zoom-rect'));
   $('tool-pan').addEventListener('click', () => setTool('pan'));
+
+  const colorsBtn = $('tool-colors');
+  if (colorsBtn) colorsBtn.addEventListener('click', openColorPalette);
+  const fontsBtn = $('tool-fonts');
+  if (fontsBtn) fontsBtn.addEventListener('click', openFontTool);
 }
 
 function startPan(downEvent) {
@@ -501,6 +638,7 @@ function renderPalette() {
     delBtn.addEventListener('click', (e) => {
       e.stopPropagation();
       if (!confirm(`Usunąć bloczek "${block.name}" z biblioteki?`)) return;
+      pushHistory();
       if (state.editor.active && state.editor.originalId === block.id) {
         cancelBlockEditor();
       }
@@ -532,13 +670,18 @@ function renderPalette() {
   }
 }
 
-/* =========================== CANVAS RENDERING =========================== */
+/* =========================== CANVAS =========================== */
 
 function setupCanvasEvents() {
   const screen = $('desktop-screen');
   const vp = $('canvas-viewport');
 
   screen.addEventListener('mousedown', (e) => {
+    if (e.altKey && e.button === 0 && !e.target.closest('.block')) {
+      e.preventDefault();
+      startPan(e);
+      return;
+    }
     if (state.tool !== 'select' || e.button !== 0) return;
     if (e.target.closest('.block')) return;
     e.preventDefault();
@@ -552,7 +695,7 @@ function setupCanvasEvents() {
   }, { passive: false });
 
   vp.addEventListener('mousedown', (e) => {
-    if (e.button === 1 || (state.tool === 'pan' && e.button === 0)) {
+    if (e.button === 1 || (state.tool === 'pan' && e.button === 0) || (e.altKey && e.button === 0)) {
       e.preventDefault();
       startPan(e);
       return;
@@ -719,9 +862,7 @@ function drawBlockOnCanvas(canvas, block) {
 
     if (elem.kind === 'text') {
       const parsed = parseConkyFont(resolveFontString(elem));
-      const px = parsed.sizePt * 4 / 3;
-      const isMono = /mono/i.test(parsed.family);
-      ctx.font = `${parsed.italic ? 'italic ' : ''}${parsed.bold ? 'bold ' : ''}${px}px "${parsed.family}", ${isMono ? 'monospace' : 'sans-serif'}`;
+      ctx.font = buildCanvasFont(parsed);
       ctx.textBaseline = 'top';
       ctx.fillStyle = resolveColor(elem.color || 'lim') || '#ccc';
       ctx.shadowColor = 'rgba(0,0,0,0.85)';
@@ -844,7 +985,7 @@ function hexToRgba(hex, alpha) {
   return `rgba(0,255,0,${alpha})`;
 }
 
-/* =========================== SELEKCJA / OBIEKTY =========================== */
+/* =========================== SELEKCJA =========================== */
 
 function setSelection(ids) {
   state.selectedIds = [...new Set(ids)];
@@ -875,6 +1016,7 @@ function selectBlock(id) {
 }
 
 function addBlock(block, x, y) {
+  pushHistory();
   const placed = {
     id: 'p-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
     blockId: block.id,
@@ -891,6 +1033,7 @@ function addBlock(block, x, y) {
 }
 
 function removePlaced(id) {
+  pushHistory();
   state.placed = state.placed.filter((p) => p.id !== id);
   removeFromSelection([id]);
   renderCanvas();
@@ -1005,6 +1148,7 @@ function renderGroupSwatches() {
 
 function applyGroupToSelection(groupId) {
   if (!state.selectedIds.length) return;
+  pushHistory();
   for (const p of state.placed) {
     if (state.selectedIds.includes(p.id)) {
       p.group = groupId;
@@ -1014,6 +1158,21 @@ function applyGroupToSelection(groupId) {
   renderObjectsList();
   updateObjectDetails();
   renderGroupSwatches();
+}
+
+function groupSelectionCycle() {
+  if (!state.selectedIds.length) { showToast('Brak zaznaczonych obiektów'); return; }
+  pushHistory();
+  const selected = state.placed.filter((p) => state.selectedIds.includes(p.id));
+  const common = selected.every((p) => p.group === selected[0].group) ? selected[0].group : null;
+  const idx = GROUP_COLORS.findIndex((g) => g.id === common);
+  const next = GROUP_COLORS[(idx + 1) % GROUP_COLORS.length];
+  for (const p of selected) p.group = next.id;
+  renderCanvas();
+  renderObjectsList();
+  updateObjectDetails();
+  renderGroupSwatches();
+  showToast(`Grupa: ${next.label}`);
 }
 
 function updateObjectDetails() {
@@ -1047,6 +1206,7 @@ function updateObjectDetails() {
     });
     $('obj-merge').addEventListener('click', mergeSelectedBlocks);
     $('obj-delete-multi').addEventListener('click', () => {
+      pushHistory();
       const ids = selected.map((p) => p.id);
       state.placed = state.placed.filter((p) => !ids.includes(p.id));
       setSelection([]);
@@ -1075,6 +1235,8 @@ function updateObjectDetails() {
     </div>
   `;
 
+  $('obj-x').addEventListener('focus', () => pushHistory());
+  $('obj-y').addEventListener('focus', () => pushHistory());
   $('obj-x').addEventListener('input', (e) => {
     placed.x = Math.max(0, parseFloat(e.target.value) || 0);
     updatePlacedDom(placed);
@@ -1106,7 +1268,7 @@ function updateObjectMeta(placed) {
   if (item) item.textContent = `${Math.round(placed.x)},${Math.round(placed.y)}`;
 }
 
-/* =========================== SNAP / EQUAL SPACING / GUIDES =========================== */
+/* =========================== SNAP / GUIDES =========================== */
 
 function computeSnap(rawX, rawY, w, h, excludeIds = []) {
   const exclude = new Set(excludeIds);
@@ -1122,7 +1284,6 @@ function computeSnap(rawX, rawY, w, h, excludeIds = []) {
     others.push({ id: p.id, x: p.x, y: p.y, w: b.width || 0, h: b.height || 0 });
   }
 
-  // Linie wyrównania (krawędzie i środki ramki oraz innych bloczków)
   const vLines = [0, fw / 2, fw];
   const hLines = [0, fh / 2, fh];
   for (const o of others) {
@@ -1154,8 +1315,6 @@ function computeSnap(rawX, rawY, w, h, excludeIds = []) {
     }
   }
 
-  // --- RÓWNE ODSTĘPY ---
-  // Zbierz istniejące przerwy w poziomie i pionie między innymi bloczkami (oraz ramką jako wirtualnymi krawędziami)
   const existingGapsH = [];
   const existingGapsV = [];
 
@@ -1164,7 +1323,6 @@ function computeSnap(rawX, rawY, w, h, excludeIds = []) {
     const gap = sortedX[i + 1].x - (sortedX[i].x + sortedX[i].w);
     if (gap > 1) existingGapsH.push({ gap, a: sortedX[i], b: sortedX[i + 1] });
   }
-  // przerwa od lewej/prawej krawędzi ramki do skrajnych bloczków
   if (sortedX.length) {
     const first = sortedX[0];
     const last = sortedX[sortedX.length - 1];
@@ -1191,10 +1349,7 @@ function computeSnap(rawX, rawY, w, h, excludeIds = []) {
   let gapLabelX = null;
   let gapLabelY = null;
 
-  // Poziomo: dopasuj przerwę po lewej/prawej stronie do istniejącej przerwy
   for (const o of others) {
-    // kandydat na prawo od o
-    const candRight = o.x + o.w + rawX * 0; // policzymy niżej z gap
     const currentGapRight = rawX - (o.x + o.w);
     for (const eg of existingGapsH) {
       if (Math.abs(currentGapRight - eg.gap) <= threshold) {
@@ -1206,7 +1361,6 @@ function computeSnap(rawX, rawY, w, h, excludeIds = []) {
         }
       }
     }
-    // kandydat na lewo od o
     const currentGapLeft = o.x - (rawX + w);
     for (const eg of existingGapsH) {
       if (Math.abs(currentGapLeft - eg.gap) <= threshold) {
@@ -1220,7 +1374,6 @@ function computeSnap(rawX, rawY, w, h, excludeIds = []) {
     }
   }
 
-  // Równy podział między dwoma sąsiadami (lewy i prawy bok mają równy odstęp)
   const sortedXAll = [...others].sort((a, b) => a.x - b.x);
   for (let i = 0; i < sortedXAll.length - 1; i++) {
     const left = sortedXAll[i];
@@ -1239,7 +1392,6 @@ function computeSnap(rawX, rawY, w, h, excludeIds = []) {
     }
   }
 
-  // Pionowo
   for (const o of others) {
     const currentGapBelow = rawY - (o.y + o.h);
     for (const eg of existingGapsV) {
@@ -1283,7 +1435,6 @@ function computeSnap(rawX, rawY, w, h, excludeIds = []) {
     }
   }
 
-  // Wybierz lepsze dopasowanie (mniejsza różnica) między edge a equal-spacing
   let finalX = rawX;
   let finalY = rawY;
   let guideV = bestV ? bestV.guide : null;
@@ -1389,16 +1540,27 @@ function startBlockDrag(placed, el, downEvent) {
   const origPrimaryY = placed.y;
 
   state.dragActive = true;
+  let historyPushed = false;
   const preventSel = (ev) => ev.preventDefault();
   document.addEventListener('selectstart', preventSel);
 
   function onMove(e) {
+    if (!historyPushed) {
+      pushHistory();
+      historyPushed = true;
+    }
     const dx = (e.clientX - startX) / state.scale;
     const dy = (e.clientY - startY) / state.scale;
     const rawX = Math.max(0, origPrimaryX + dx);
     const rawY = Math.max(0, origPrimaryY + dy);
 
-    const snap = computeSnap(rawX, rawY, bw, bh, draggingIds);
+    const disableSnap = e.altKey;
+    let snap;
+    if (disableSnap) {
+      snap = { x: Math.round(rawX), y: Math.round(rawY), snapped: false, gapInfo: null };
+    } else {
+      snap = computeSnap(rawX, rawY, bw, bh, draggingIds);
+    }
     const finalDx = snap.x - origPrimaryX;
     const finalDy = snap.y - origPrimaryY;
 
@@ -1409,8 +1571,13 @@ function startBlockDrag(placed, el, downEvent) {
       updateObjectMeta(s.p);
     }
 
-    showGuides(snap);
-    updateCursorBadge(e.clientX, e.clientY, placed.x, placed.y, snap.snapped, snap.gapInfo);
+    if (disableSnap) {
+      hideGuides();
+      updateCursorBadge(e.clientX, e.clientY, placed.x, placed.y, false, null);
+    } else {
+      showGuides(snap);
+      updateCursorBadge(e.clientX, e.clientY, placed.x, placed.y, snap.snapped, snap.gapInfo);
+    }
 
     const ix = $('obj-x');
     const iy = $('obj-y');
@@ -1513,7 +1680,7 @@ function startPaletteDrag(downEvent, block) {
   document.addEventListener('mouseup', onUp);
 }
 
-/* =========================== ARRANGE / ALIGN / DISTRIBUTE / MERGE =========================== */
+/* =========================== ARRANGE =========================== */
 
 function setupArrangeBar() {
   const bind = (id, fn) => {
@@ -1551,23 +1718,18 @@ function updateArrangeButtons() {
     if (el) el.disabled = disabled;
   };
 
-  // wyrównanie między sobą: 2+
   for (const id of ['align-left', 'align-right', 'align-top', 'align-bottom', 'align-center-h', 'align-center-v']) {
     setDisabled(id, n < 2);
   }
-  // dystrybucja między sobą: 3+
   for (const id of ['distribute-h', 'distribute-v']) {
     setDisabled(id, n < 3);
   }
-  // dystrybucja w ramce: 2+
   for (const id of ['distribute-frame-h', 'distribute-frame-v']) {
     setDisabled(id, n < 2);
   }
-  // wyrównanie do ramki: 1+
   for (const id of ['frame-left', 'frame-right', 'frame-top', 'frame-bottom', 'frame-center-h', 'frame-center-v', 'frame-center-both']) {
     setDisabled(id, n < 1);
   }
-  // łączenie: 2+
   setDisabled('merge-blocks', n < 2);
 
   renderGroupSwatches();
@@ -1585,6 +1747,7 @@ function getSelectedBoxes() {
 function alignSelection(mode) {
   const items = getSelectedBoxes();
   if (items.length < 2) return;
+  pushHistory();
 
   const minX = Math.min(...items.map((i) => i.p.x));
   const maxX = Math.max(...items.map((i) => i.p.x + i.w));
@@ -1607,6 +1770,7 @@ function alignSelection(mode) {
 function distributeSelection(axis) {
   const items = getSelectedBoxes();
   if (items.length < 3) return;
+  pushHistory();
 
   if (axis === 'h') {
     items.sort((a, b) => a.p.x - b.p.x);
@@ -1643,6 +1807,7 @@ function distributeSelection(axis) {
 function distributeInFrame(axis) {
   const items = getSelectedBoxes();
   if (items.length < 2) return;
+  pushHistory();
   const fw = state.conkyFrame.w;
   const fh = state.conkyFrame.h;
 
@@ -1673,6 +1838,7 @@ function distributeInFrame(axis) {
 function alignToFrame(mode) {
   const items = getSelectedBoxes();
   if (!items.length) return;
+  pushHistory();
   const fw = state.conkyFrame.w;
   const fh = state.conkyFrame.h;
 
@@ -1729,6 +1895,7 @@ function mergeSelectedBlocks() {
   let name = prompt('Nazwa połączonego bloczka:', `Połączony (${items.length})`);
   if (name === null) return;
   name = name.trim() || `Połączony (${items.length})`;
+  pushHistory();
 
   const baseId = slugify(name);
   let id = baseId;
@@ -1777,6 +1944,21 @@ function resolveColor(colorName) {
   return colorName;
 }
 
+function conkyFontPx(parsed) {
+  const dpi = Number(state.config?.dpi) || 72;
+  return Math.max(1, Math.round(parsed.sizePt * dpi / 72));
+}
+
+function buildCanvasFont(parsed) {
+  const px = conkyFontPx(parsed);
+  const family = (parsed.family || 'DejaVu Sans').replace(/"/g, '');
+  const isMono = /mono|courier|consol/i.test(family);
+  const fallback = isMono ? 'monospace' : 'sans-serif';
+  const style = parsed.italic ? 'italic ' : '';
+  const weight = parsed.bold ? 'bold ' : '';
+  return `${style}${weight}${px}px "${family}", ${fallback}`;
+}
+
 function parseConkyFont(fontStr) {
   const result = { family: 'DejaVu Sans Mono', bold: false, italic: false, sizePt: 12 };
   if (!fontStr) return result;
@@ -1793,23 +1975,25 @@ function parseConkyFont(fontStr) {
 }
 
 function resolveFontString(elem) {
-  if (elem.font && state.theme.fonts && state.theme.fonts[elem.font]) {
-    return state.theme.fonts[elem.font];
+  if (elem.font) {
+    if (state.theme.fonts && state.theme.fonts[elem.font]) {
+      return state.theme.fonts[elem.font];
+    }
+    if (/:|size=/.test(elem.font)) return elem.font;
   }
   return state.theme.default_font;
 }
 
 function lineHeightFor(elem) {
   const parsed = parseConkyFont(resolveFontString(elem));
-  return Math.ceil(parsed.sizePt * (4 / 3) * 1.25);
+  return Math.ceil(conkyFontPx(parsed) * 1.2);
 }
 
 function measureTextWidth(text, elem) {
   const parsed = parseConkyFont(resolveFontString(elem));
   if (!measureTextWidth._c) measureTextWidth._c = document.createElement('canvas');
   const ctx = measureTextWidth._c.getContext('2d');
-  const px = Math.round(parsed.sizePt * 4 / 3);
-  ctx.font = `${parsed.italic ? 'italic ' : ''}${parsed.bold ? 'bold ' : ''}${px}px "${parsed.family}", ${/mono/i.test(parsed.family) ? 'monospace' : 'sans-serif'}`;
+  ctx.font = buildCanvasFont(parsed);
   const t = formatPreviewText(text || '');
   return Math.ceil(ctx.measureText(t).width);
 }
@@ -1865,7 +2049,9 @@ function formatPreviewText(raw) {
 
 function setupToolbar() {
   $('btn-export').addEventListener('click', exportLua);
-  $('btn-save').addEventListener('click', saveProject);
+  const rcBtn = $('btn-export-rc');
+  if (rcBtn) rcBtn.addEventListener('click', exportConkyrc);
+  $('btn-save').addEventListener('click', () => saveProject(false));
   $('btn-load').addEventListener('click', loadProject);
   $('btn-new-block').addEventListener('click', () => openBlockEditor(null));
   $('btn-settings').addEventListener('click', openSettingsModal);
@@ -1887,6 +2073,10 @@ function setupToolbar() {
 
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
+      const colorsModal = $('colors-modal');
+      if (colorsModal) { colorsModal.remove(); return; }
+      const fontsModal = $('fonts-modal');
+      if (fontsModal) { fontsModal.remove(); return; }
       if ($('export-modal').classList.contains('open')) { closeExportModal(); return; }
       if ($('settings-modal').classList.contains('open')) { closeSettingsModal(); return; }
       if (state.editor.active) { cancelBlockEditor(); return; }
@@ -1904,6 +2094,7 @@ function setupToolbar() {
       if (state.editor.active) return;
       if (state.dragActive) return;
       if (state.selectedIds.length) {
+        pushHistory();
         const ids = new Set(state.selectedIds);
         state.placed = state.placed.filter((p) => !ids.has(p.id));
         setSelection([]);
@@ -1919,11 +2110,356 @@ function closeExportModal() {
   $('export-modal').classList.remove('open');
 }
 
-/* =========================== USTAWIENIA PULPITU / CONKY =========================== */
+/* =========================== SKRÓTY KLAWIATUROWE =========================== */
+
+function setupKeyboardShortcuts() {
+  document.addEventListener('keydown', (e) => {
+    const ctrl = e.ctrlKey || e.metaKey;
+    if (!ctrl) return;
+
+    if (document.querySelector('.modal.open')) return;
+
+    const shift = e.shiftKey;
+    const key = e.key.toLowerCase();
+    const tag = (document.activeElement && document.activeElement.tagName) || '';
+    const inInput = ['INPUT', 'TEXTAREA', 'SELECT'].includes(tag);
+
+    if (inInput && key !== 's') return;
+
+    if (key === 'z') {
+      e.preventDefault();
+      if (shift) redo(); else undo();
+      return;
+    }
+    if (key === 'e' && shift) {
+      e.preventDefault();
+      exportLua();
+      return;
+    }
+    if (key === 'e' && !shift) {
+      e.preventDefault();
+      if (!state.selectedId) { showToast('Zaznacz obiekt'); return; }
+      const placed = state.placed.find((p) => p.id === state.selectedId);
+      if (placed) openBlockEditor(placed.blockId);
+      return;
+    }
+    if (key === 's') {
+      e.preventDefault();
+      if (state.editor.active && !shift) {
+        saveBlockEditor();
+      } else {
+        saveProject(shift);
+      }
+      return;
+    }
+    if (key === 'c' && !shift) { e.preventDefault(); copySelection(); return; }
+    if (key === 'v' && !shift) { e.preventDefault(); pasteClipboard(); return; }
+    if (key === 'd' && !shift) { e.preventDefault(); duplicateSelection(); return; }
+    if (key === 'g' && !shift) { e.preventDefault(); groupSelectionCycle(); return; }
+    if (key === 'n' && !shift) { e.preventDefault(); openBlockEditor(null); return; }
+  });
+}
+
+/* =========================== SCHOWEK / DUPLIKACJA =========================== */
+
+function copySelection() {
+  const selected = state.placed.filter((p) => state.selectedIds.includes(p.id));
+  if (!selected.length) { showToast('Brak zaznaczonych obiektów'); return; }
+  state.clipboard = deepClone(selected);
+  showToast(`Skopiowano ${selected.length} obiekt(y)`);
+}
+
+function pasteClipboard() {
+  if (!state.clipboard || !state.clipboard.length) {
+    showToast('Schowek jest pusty');
+    return;
+  }
+  pushHistory();
+  const offset = 20;
+  const newIds = [];
+  for (const item of state.clipboard) {
+    const id = 'p-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6);
+    state.placed.push({
+      ...deepClone(item),
+      id,
+      x: item.x + offset,
+      y: item.y + offset,
+    });
+    newIds.push(id);
+  }
+  setSelection(newIds);
+  renderCanvas();
+  renderObjectsList();
+  updateObjectDetails();
+  updateArrangeButtons();
+  showToast(`Wklejono ${state.clipboard.length} obiekt(y)`);
+}
+
+function duplicateSelection() {
+  const selected = state.placed.filter((p) => state.selectedIds.includes(p.id));
+  if (!selected.length) { showToast('Brak zaznaczonych obiektów'); return; }
+  pushHistory();
+  const offset = 20;
+  const newIds = [];
+  for (const item of selected) {
+    const id = 'p-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6);
+    state.placed.push({
+      ...deepClone(item),
+      id,
+      x: item.x + offset,
+      y: item.y + offset,
+    });
+    newIds.push(id);
+  }
+  setSelection(newIds);
+  renderCanvas();
+  renderObjectsList();
+  updateObjectDetails();
+  updateArrangeButtons();
+  showToast(`Zduplikowano ${selected.length} obiekt(y)`);
+}
+
+/* =========================== PALETA KOLORÓW =========================== */
+
+function openColorPalette() {
+  const existing = $('colors-modal');
+  if (existing) { existing.remove(); return; }
+
+  const modal = document.createElement('div');
+  modal.id = 'colors-modal';
+  modal.className = 'modal open';
+  modal.innerHTML = `
+    <div class="modal-box">
+      <h3>Paleta kolorów</h3>
+      <div id="colors-list" class="colors-list"></div>
+      <div class="form-grid">
+        <label>Nazwa<input id="color-name-input" type="text" placeholder="np. accent"></label>
+        <label>HEX<input id="color-hex-input" type="text" placeholder="#4ec9b0"></label>
+        <label style="align-self:end"><button id="color-add-btn" class="small">Dodaj</button></label>
+      </div>
+      <div class="modal-actions">
+        <button class="secondary" id="colors-close-btn">Zamknij</button>
+      </div>
+    </div>
+  `;
+  document.body.appendChild(modal);
+  renderColorsList();
+
+  $('color-add-btn').addEventListener('click', () => {
+    const name = $('color-name-input').value.trim();
+    const hex = $('color-hex-input').value.trim();
+    if (!name || !/^#[0-9a-fA-F]{6}$/.test(hex)) {
+      showToast('Podaj nazwę i poprawny HEX (#rrggbb)');
+      return;
+    }
+    if (state.theme.colors && state.theme.colors[name]) {
+      showToast(`Kolor "${name}" już istnieje`);
+      return;
+    }
+    pushHistory();
+    state.theme.colors = state.theme.colors || {};
+    state.theme.colors[name] = hex;
+    renderColorsList();
+    if (state.editor.active) renderBlockElementsList();
+    renderCanvas();
+    persistDefaultConfig(true);
+    $('color-name-input').value = '';
+    $('color-hex-input').value = '';
+    showToast(`Dodano kolor "${name}"`);
+  });
+
+  $('colors-close-btn').addEventListener('click', () => modal.remove());
+}
+
+function renderColorsList() {
+  const list = $('colors-list');
+  if (!list) return;
+  list.innerHTML = '';
+  const entries = Object.entries(state.theme.colors || {});
+  if (!entries.length) {
+    list.innerHTML = '<div style="color:#888;font-size:12px;padding:8px;">Brak kolorów w palecie.</div>';
+    return;
+  }
+  for (const [name, hex] of entries) {
+    const row = document.createElement('div');
+    row.className = 'color-row';
+    row.innerHTML = `
+      <input type="color" value="${escapeHtml(hex)}" title="Zmień kolor">
+      <input type="text" class="color-name-input" value="${escapeHtml(name)}" title="Zmień nazwę koloru">
+      <code>${escapeHtml(hex)}</code>
+      <button class="icon-btn" title="Usuń">×</button>
+    `;
+
+    const colorInput = row.querySelector('input[type="color"]');
+    colorInput.addEventListener('input', () => {
+      state.theme.colors[name] = colorInput.value;
+      row.querySelector('code').textContent = colorInput.value;
+      renderCanvas();
+      if (state.editor.active) renderBlockElementsList();
+    });
+    colorInput.addEventListener('change', () => {
+      pushHistory();
+      persistDefaultConfig(true);
+    });
+
+    const nameInput = row.querySelector('.color-name-input');
+    nameInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); nameInput.blur(); }
+      if (e.key === 'Escape') { nameInput.value = name; nameInput.blur(); }
+    });
+    nameInput.addEventListener('change', () => {
+      const newName = nameInput.value.trim();
+      if (!newName || newName === name) {
+        nameInput.value = name;
+        return;
+      }
+      if (!renameColor(name, newName)) {
+        nameInput.value = name;
+      }
+    });
+
+    row.querySelector('button').addEventListener('click', () => {
+      if (!confirm(`Usunąć kolor "${name}"?`)) return;
+      pushHistory();
+      delete state.theme.colors[name];
+      renderColorsList();
+      if (state.editor.active) renderBlockElementsList();
+      renderCanvas();
+      persistDefaultConfig(true);
+    });
+    list.appendChild(row);
+  }
+}
+
+function renameColor(oldName, newName) {
+  if (!state.theme.colors || state.theme.colors[oldName] === undefined) return false;
+  if (state.theme.colors[newName] !== undefined) {
+    showToast(`Kolor "${newName}" już istnieje`);
+    return false;
+  }
+  pushHistory();
+  const hex = state.theme.colors[oldName];
+  delete state.theme.colors[oldName];
+  state.theme.colors[newName] = hex;
+
+  for (const b of state.blocksLib) {
+    for (const el of b.elements || []) {
+      if (el.color === oldName) el.color = newName;
+    }
+  }
+  if (state.editor.active && state.editor.draft) {
+    for (const el of state.editor.draft.elements || []) {
+      if (el.color === oldName) el.color = newName;
+    }
+  }
+  if (state.config.default_color === oldName) {
+    state.config.default_color = newName;
+  }
+
+  renderColorsList();
+  renderCanvas();
+  if (state.editor.active) renderBlockElementsList();
+  persistDefaultConfig(true);
+  showToast(`Zmieniono nazwę koloru: ${oldName} → ${newName}`);
+  return true;
+}
+
+/* =========================== NARZĘDZIE TYPOGRAFICZNE =========================== */
+
+function openFontTool() {
+  const existing = $('fonts-modal');
+  if (existing) { existing.remove(); return; }
+
+  const modal = document.createElement('div');
+  modal.id = 'fonts-modal';
+  modal.className = 'modal open';
+  modal.innerHTML = `
+    <div class="modal-box">
+      <h3>Czcionki</h3>
+      <div id="fonts-list" class="fonts-list"></div>
+      <div class="form-grid">
+        <label>Nazwa<input id="font-name-input" type="text" placeholder="np. clock_big"></label>
+        <label>Definicja Conky<input id="font-spec-input" type="text" placeholder="DejaVu Sans:bold:size=24"></label>
+        <label style="align-self:end"><button id="font-add-btn" class="small">Dodaj</button></label>
+      </div>
+      <div class="modal-actions">
+        <button class="secondary" id="fonts-close-btn">Zamknij</button>
+      </div>
+    </div>
+  `;
+  document.body.appendChild(modal);
+  renderFontsList();
+
+  $('font-add-btn').addEventListener('click', () => {
+    const name = $('font-name-input').value.trim();
+    const spec = $('font-spec-input').value.trim();
+    if (!name || !spec) {
+      showToast('Podaj nazwę i definicję czcionki');
+      return;
+    }
+    if (state.theme.fonts && state.theme.fonts[name]) {
+      showToast(`Czcionka "${name}" już istnieje`);
+      return;
+    }
+    pushHistory();
+    state.theme.fonts = state.theme.fonts || {};
+    state.theme.fonts[name] = spec;
+    renderFontsList();
+    if (state.editor.active) renderBlockElementsList();
+    renderCanvas();
+    persistDefaultConfig(true);
+    $('font-name-input').value = '';
+    $('font-spec-input').value = '';
+    showToast(`Dodano czcionkę "${name}"`);
+  });
+
+  $('fonts-close-btn').addEventListener('click', () => modal.remove());
+}
+
+function renderFontsList() {
+  const list = $('fonts-list');
+  if (!list) return;
+  list.innerHTML = '';
+  const entries = Object.entries(state.theme.fonts || {});
+  if (!entries.length) {
+    list.innerHTML = '<div style="color:#888;font-size:12px;padding:8px;">Brak czcionek w palecie.</div>';
+    return;
+  }
+  for (const [name, spec] of entries) {
+    const row = document.createElement('div');
+    row.className = 'font-row';
+    row.innerHTML = `
+      <span class="font-name">${escapeHtml(name)}</span>
+      <input type="text" class="font-spec-input" value="${escapeHtml(spec)}">
+      <button class="icon-btn" title="Usuń">×</button>
+    `;
+    const specInput = row.querySelector('.font-spec-input');
+    specInput.addEventListener('change', () => {
+      pushHistory();
+      state.theme.fonts[name] = specInput.value;
+      renderCanvas();
+      if (state.editor.active) renderBlockElementsList();
+      persistDefaultConfig(true);
+    });
+    row.querySelector('button').addEventListener('click', () => {
+      if (!confirm(`Usunąć czcionkę "${name}"?`)) return;
+      pushHistory();
+      delete state.theme.fonts[name];
+      renderFontsList();
+      if (state.editor.active) renderBlockElementsList();
+      renderCanvas();
+      persistDefaultConfig(true);
+    });
+    list.appendChild(row);
+  }
+}
+
+/* =========================== USTAWIENIA =========================== */
 
 function setupSettingsModal() {
   $('settings-cancel').addEventListener('click', closeSettingsModal);
   $('settings-save').addEventListener('click', async () => {
+    pushHistory();
     state.desktop.width = Math.max(640, parseInt($('s-desktop-w').value, 10) || 1920);
     state.desktop.height = Math.max(480, parseInt($('s-desktop-h').value, 10) || 1080);
 
@@ -1944,6 +2480,8 @@ function setupSettingsModal() {
     state.config.background = $('s-bg').checked;
     state.config.own_window_transparent = $('s-transparent').checked;
     state.config.use_xft = $('s-xft').checked;
+    const dpiEl = $('s-dpi');
+    state.config.dpi = dpiEl ? Math.max(48, parseInt(dpiEl.value, 10) || 72) : (state.config.dpi || 72);
 
     closeSettingsModal();
     state.zoomMode = 'fit';
@@ -1957,6 +2495,7 @@ function setupSettingsModal() {
     try {
       const res = await fetch('blocks.json', { cache: 'no-store' });
       const data = await res.json();
+      pushHistory();
       if (data.desktop) state.desktop = deepClone(data.desktop);
       if (data.config) state.config = deepClone(data.config);
       if (data.theme) state.theme = deepClone(data.theme);
@@ -2007,6 +2546,8 @@ async function openSettingsModal() {
   $('s-bg').checked = !!state.config.background;
   $('s-transparent').checked = !!state.config.own_window_transparent;
   $('s-xft').checked = !!state.config.use_xft;
+  const dpiEl = $('s-dpi');
+  if (dpiEl) dpiEl.value = state.config.dpi ?? 72;
   $('settings-modal').classList.add('open');
 }
 
@@ -2031,7 +2572,7 @@ function setupBlockEditor() {
       const bottom = (el.y || 0) + (el.kind === 'text' ? lineHeightFor(el) : (el.height || 20));
       if (bottom > maxY) maxY = bottom;
     }
-    els.push({ kind: 'text', x: 0, y: Math.round(maxY + 4), text: 'nowy tekst: $cpu%', color: 'lim' });
+    els.push({ kind: 'text', x: 0, y: Math.round(maxY + 4), text: 'nowy tekst: $cpu%', color: 'white' });
     renderBlockElementsList();
     renderCanvas();
   });
@@ -2122,8 +2663,8 @@ function openBlockEditor(blockId) {
         id: '',
         name: 'Nowy bloczek',
         width: 350,
-        height: 100,
-        elements: [{ kind: 'text', x: 0, y: 0, text: 'cpu: $cpu%', color: 'lim' }],
+        height: 60,
+        elements: [{ kind: 'text', x: 0, y: 0, text: 'cpu: $cpu%', color: 'white' }],
       },
     };
     $('block-editor-title').textContent = 'Nowy bloczek';
@@ -2133,7 +2674,7 @@ function openBlockEditor(blockId) {
   $('be-name').value = d.name || '';
   $('be-id').value = d.id || '';
   $('be-width').value = d.width || 350;
-  $('be-height').value = d.height || 100;
+  $('be-height').value = d.height || 60;
 
   renderBlockElementsList();
   showEditorView(true);
@@ -2153,6 +2694,7 @@ function cancelBlockEditor() {
 
 function saveBlockEditor() {
   if (!state.editor.active) return;
+  pushHistory();
   const d = state.editor.draft;
   const name = ($('be-name').value || '').trim() || 'Bez nazwy';
   let id = ($('be-id').value || '').trim() || slugify(name);
@@ -2367,10 +2909,15 @@ function renderBlockElementsList() {
       field('Wysokość', numInput(elem.height ?? (elem.kind === 'bar' ? 8 : 30), (v) => { elem.height = v; live(); }, 1));
 
       if (elem.kind === 'graph') {
-        field('Kolory (hex hex)', textInput(elem.colors, (v) => { elem.colors = v; live(); }, '00ff00 ff0000'), 'span-2');
+        field('Kolory (hex hex)', textInput(elem.colors, (v) => { elem.colors = v; live(); }, 'ffffff 888888'), 'span-2');
       }
 
-      field('Interfejs / ścieżka', textInput(elem.interface, (v) => { elem.interface = v; }, 'np. wlx7c8bca087ac3 lub /'), 'span-2');
+      const ifacePlaceholder = state.defaultInterface || 'wlan0';
+      field(
+        'Interfejs / ścieżka',
+        textInput(elem.interface, (v) => { elem.interface = v; }, ifacePlaceholder),
+        'span-2'
+      );
 
       if (elem.kind === 'graph') {
         field('Komenda (execgraph)', textareaInput(elem.command, (v) => { elem.command = v; }, 'dla execgraph'), 'span-2');
@@ -2390,24 +2937,29 @@ function renderBlockElementsList() {
 
 /* =========================== EKSPORT / ZAPIS / ODCZYT =========================== */
 
+function buildExportElements() {
+  const elements = [];
+  for (const placed of state.placed) {
+    const block = getBlockById(placed.blockId);
+    if (!block) continue;
+    for (const elem of block.elements || []) {
+      elements.push({
+        ...elem,
+        x: placed.x + (elem.x || 0),
+        y: placed.y + (elem.y || 0),
+        line_height: lineHeightFor(elem),
+      });
+    }
+  }
+  return elements;
+}
+
 async function exportLua() {
   try {
-    const elements = [];
-    for (const placed of state.placed) {
-      const block = getBlockById(placed.blockId);
-      if (!block) continue;
-      for (const elem of block.elements || []) {
-        elements.push({
-          ...elem,
-          x: placed.x + (elem.x || 0),
-          y: placed.y + (elem.y || 0),
-          line_height: lineHeightFor(elem),
-        });
-      }
-    }
-
+    const elements = buildExportElements();
     const request = { elements, theme: state.theme, config: state.config };
     const lua = await window.__TAURI__.core.invoke('export_lua', { request });
+    state.lastExportType = 'lua';
     $('export-output').value = lua;
     $('export-modal').classList.add('open');
   } catch (err) {
@@ -2416,13 +2968,30 @@ async function exportLua() {
   }
 }
 
+async function exportConkyrc() {
+  try {
+    const elements = buildExportElements();
+    const request = { elements, theme: state.theme, config: state.config };
+    const rc = await window.__TAURI__.core.invoke('export_conkyrc', { request });
+    state.lastExportType = 'rc';
+    $('export-output').value = rc;
+    $('export-modal').classList.add('open');
+  } catch (err) {
+    console.error(err);
+    showToast('Błąd eksportu conkyrc: ' + (err?.message || err));
+  }
+}
+
 async function saveExportToFile() {
   try {
     const content = $('export-output').value;
+    const isRC = state.lastExportType === 'rc';
     const path = await window.__TAURI__.dialog.save({
-      title: 'Zapisz konfigurację Conky',
-      defaultPath: 'conky.conf',
-      filters: [{ name: 'Conky Lua', extensions: ['conf', 'lua'] }],
+      title: isRC ? 'Zapisz conkyrc' : 'Zapisz konfigurację Conky',
+      defaultPath: isRC ? '.conkyrc' : 'conky.conf',
+      filters: isRC
+        ? [{ name: 'Conky config', extensions: ['conkyrc', 'rc', '*'] }]
+        : [{ name: 'Conky Lua', extensions: ['conf', 'lua'] }],
     });
     if (!path) return;
     await window.__TAURI__.core.invoke('write_text_file', { path, content });
@@ -2433,7 +3002,7 @@ async function saveExportToFile() {
   }
 }
 
-async function saveProject() {
+async function saveProject(asNew = false) {
   try {
     const data = {
       version: 5,
@@ -2443,16 +3012,21 @@ async function saveProject() {
       blocksLib: state.blocksLib,
       placed: state.placed,
     };
-    const path = await window.__TAURI__.dialog.save({
-      title: 'Zapisz projekt',
-      defaultPath: 'conky-project.json',
-      filters: [{ name: 'Projekt JSON', extensions: ['json'] }],
-    });
-    if (!path) return;
+    let path = state.projectPath;
+    if (asNew || !path) {
+      path = await window.__TAURI__.dialog.save({
+        title: asNew ? 'Zapisz projekt jako' : 'Zapisz projekt',
+        defaultPath: state.projectPath || 'conky-project.json',
+        filters: [{ name: 'Projekt JSON', extensions: ['json'] }],
+      });
+      if (!path) return;
+      state.projectPath = path;
+    }
     await window.__TAURI__.core.invoke('write_text_file', {
       path,
       content: JSON.stringify(data, null, 2),
     });
+    state.dirty = false;
     showToast('Zapisano projekt: ' + path);
   } catch (err) {
     console.error(err);
@@ -2473,11 +3047,13 @@ async function loadProject() {
 
     if (state.editor.active) cancelBlockEditor();
 
+    pushHistory();
     if (data.theme) state.theme = data.theme;
     if (data.config) state.config = data.config;
     if (data.desktop) state.desktop = data.desktop;
     if (data.blocksLib) state.blocksLib = data.blocksLib;
     if (data.placed) state.placed = data.placed;
+    state.projectPath = path;
     setSelection([]);
 
     state.zoomMode = 'fit';
