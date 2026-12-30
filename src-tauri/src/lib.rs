@@ -5,7 +5,8 @@ use std::fs;
 use std::path::PathBuf;
 use tauri::{Emitter, Manager, WindowEvent};
 
-/// Ścieżka do pliku domyślnej konfiguracji (w katalogu konfiguracji systemu).
+/* =========================== ŚCIEŻKA KONFIGU =========================== */
+
 fn default_config_path(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     let dir = app
         .path()
@@ -18,15 +19,15 @@ fn default_config_path(app: &tauri::AppHandle) -> Result<PathBuf, String> {
 
 #[tauri::command]
 fn export_lua(request: Value) -> Result<String, String> {
-    let req: export::ExportRequest =
-        serde_json::from_value(request).map_err(|e| format!("invalid request: {e}"))?;
+    let req: export::ExportRequest = serde_json::from_value(request)
+        .map_err(|e| format!("invalid request: {e}"))?;
     Ok(export::generate(&req))
 }
 
 #[tauri::command]
 fn export_conkyrc(request: Value) -> Result<String, String> {
-    let req: export::ExportRequest =
-        serde_json::from_value(request).map_err(|e| format!("invalid request: {e}"))?;
+    let req: export::ExportRequest = serde_json::from_value(request)
+        .map_err(|e| format!("invalid request: {e}"))?;
     Ok(export::generate_conkyrc(&req))
 }
 
@@ -63,7 +64,7 @@ fn save_default_config(app: tauri::AppHandle, content: String) -> Result<String,
     Ok(p.to_string_lossy().to_string())
 }
 
-/* =========================== WYKRYWANIE INTERFEJSU SIECIOWEGO =========================== */
+/* =========================== WYKRYWANIE INTERFEJSU =========================== */
 
 #[tauri::command]
 fn detect_network_interface() -> String {
@@ -71,10 +72,7 @@ fn detect_network_interface() -> String {
         for line in content.lines().skip(2) {
             if let Some(name) = line.split(':').next() {
                 let name = name.trim();
-                if name.is_empty() {
-                    continue;
-                }
-                if name == "lo" {
+                if name.is_empty() || name == "lo" {
                     continue;
                 }
                 if name.starts_with("veth")
@@ -90,7 +88,7 @@ fn detect_network_interface() -> String {
             }
         }
     }
-    
+
     for candidate in ["wlan0", "eth0", "enp0s3", "wlp2s0", "enp3s0", "wlo1"] {
         let p = format!("/sys/class/net/{}", candidate);
         if std::path::Path::new(&p).exists() {
@@ -101,13 +99,13 @@ fn detect_network_interface() -> String {
     "wlan0".to_string()
 }
 
-/* =========================== START APLIKACJI =========================== */
+/* =========================== START =========================== */
 
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
-            // Przechwycenie zamknięcia okna – frontend decyduje czy zapisać
+            // Przechwycenie zamknięcia okna – frontend decyduje, czy zapisać
             if let Some(window) = app.get_webview_window("main") {
                 let w = window.clone();
                 window.on_window_event(move |event| {
