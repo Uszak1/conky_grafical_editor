@@ -19,15 +19,15 @@ fn default_config_path(app: &tauri::AppHandle) -> Result<PathBuf, String> {
 
 #[tauri::command]
 fn export_lua(request: Value) -> Result<String, String> {
-    let req: export::ExportRequest = serde_json::from_value(request)
-        .map_err(|e| format!("invalid request: {e}"))?;
+    let req: export::ExportRequest =
+        serde_json::from_value(request).map_err(|e| format!("invalid request: {e}"))?;
     Ok(export::generate(&req))
 }
 
 #[tauri::command]
 fn export_conkyrc(request: Value) -> Result<String, String> {
-    let req: export::ExportRequest = serde_json::from_value(request)
-        .map_err(|e| format!("invalid request: {e}"))?;
+    let req: export::ExportRequest =
+        serde_json::from_value(request).map_err(|e| format!("invalid request: {e}"))?;
     Ok(export::generate_conkyrc(&req))
 }
 
@@ -104,19 +104,7 @@ fn detect_network_interface() -> String {
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
-        .setup(|app| {
-            // Przechwycenie zamknięcia okna – frontend decyduje, czy zapisać
-            if let Some(window) = app.get_webview_window("main") {
-                let w = window.clone();
-                window.on_window_event(move |event| {
-                    if let WindowEvent::CloseRequested { api, .. } = event {
-                        api.prevent_close();
-                        let _ = w.emit("close-requested", ());
-                    }
-                });
-            }
-            Ok(())
-        })
+        .setup(|_app| Ok(()))
         .invoke_handler(tauri::generate_handler![
             export_lua,
             export_conkyrc,
