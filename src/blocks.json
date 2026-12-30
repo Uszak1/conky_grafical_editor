@@ -1,19 +1,17 @@
 {
   "theme": {
     "colors": {
-      "light": "azure4",
-      "lim": "slategray4",
-      "dark": "darkslategray",
-      "accent": "#4ec9b0",
-      "warn": "#e5c07b",
       "white": "#ffffff",
-      "muted": "#7f8c8d"
+      "black": "#000000",
+      "gray": "#888888",
+      "accent": "#4ec9b0"
     },
     "fonts": {
-      "bold": "DejaVu Sans:bold:size=24",
-      "thic": "DejaVu Sans:bold:size=13"
+      "default": "DejaVu Sans Mono:size=10",
+      "bold": "DejaVu Sans:bold:size=12",
+      "small": "DejaVu Sans Mono:size=8"
     },
-    "default_font": "DejaVu Sans Mono:size=12"
+    "default_font": "DejaVu Sans Mono:size=10"
   },
   "config": {
     "alignment": "top_middle",
@@ -22,10 +20,11 @@
     "minimum_width": 1335,
     "minimum_height": 800,
     "update_interval": 1.0,
-    "default_color": "",
+    "default_color": "white",
     "background": true,
     "own_window_transparent": true,
-    "use_xft": true
+    "use_xft": true,
+    "dpi": 72
   },
   "desktop": {
     "width": 1920,
@@ -34,127 +33,147 @@
   },
   "blocks": [
     {
-      "id": "clock-header",
-      "name": "Zegar: nagłówek pulpitu",
-      "width": 640,
-      "height": 44,
-      "elements": [
-        { "kind": "text", "x": 0, "y": 0, "text": "$nodename $machine", "color": "dark", "font": "thic" },
-        { "kind": "text", "x": 230, "y": 0, "text": "${time %H:%M:%S}", "color": "white", "font": "bold" },
-        { "kind": "text", "x": 450, "y": 4, "text": "${time %A} ${time %d.%m.%Y}", "color": "lim" },
-        { "kind": "hr", "x": 0, "y": 36, "width": 640 }
-      ]
-    },
-    {
       "id": "clock-digital",
       "name": "Zegar: duży cyfrowy",
-      "width": 250,
-      "height": 58,
+      "width": 350,
+      "height": 60,
       "elements": [
-        { "kind": "text", "x": 0, "y": 0, "text": "${time %H:%M:%S}", "color": "white", "font": "bold" },
-        { "kind": "text", "x": 0, "y": 34, "text": "${time %A, %d %B %Y}", "color": "lim" }
+        {
+          "kind": "text",
+          "x": 0,
+          "y": 0,
+          "text": "${time %H:%M:%S}\n${time %A, %d %B %Y}",
+          "color": "white",
+          "font": "bold"
+        }
       ]
     },
     {
-      "id": "clock-minimal",
-      "name": "Zegar: minimalistyczny",
-      "width": 210,
-      "height": 26,
+      "id": "clock-with-line",
+      "name": "Zegar z linią",
+      "width": 350,
+      "height": 60,
       "elements": [
-        { "kind": "text", "x": 0, "y": 0, "text": "${time %H:%M}", "color": "accent", "font": "thic" },
-        { "kind": "text", "x": 78, "y": 2, "text": "${time %d.%m.%Y}", "color": "lim" }
-      ]
-    },
-    {
-      "id": "clock-bar",
-      "name": "Zegar: z linią",
-      "width": 230,
-      "height": 52,
-      "elements": [
-        { "kind": "text", "x": 0, "y": 0, "text": "${time %H:%M}", "color": "accent", "font": "bold" },
-        { "kind": "text", "x": 118, "y": 4, "text": "${time %A}", "color": "white" },
-        { "kind": "text", "x": 118, "y": 22, "text": "${time %d.%m.%Y}", "color": "lim" },
-        { "kind": "hr", "x": 0, "y": 46, "width": 230 }
+        {
+          "kind": "text",
+          "x": 0,
+          "y": 0,
+          "text": "${time %H:%M}",
+          "color": "white",
+          "font": "bold"
+        },
+        {
+          "kind": "hr",
+          "x": 0,
+          "y": 30,
+          "width": 350
+        }
       ]
     },
     {
       "id": "network",
       "name": "Network",
       "width": 350,
-      "height": 120,
+      "height": 60,
       "elements": [
-        { "kind": "text", "x": 0, "y": 0, "text": "up: ${upspeed wlx7c8bca087ac3}", "color": "dark" },
-        { "kind": "text", "x": 180, "y": 0, "text": "down: ${downspeed wlx7c8bca087ac3}", "color": "lim" },
         {
-          "kind": "graph", "x": 0, "y": 20,
-          "graph_kind": "upspeedgraph",
-          "interface": "wlx7c8bca087ac3",
-          "width": 170, "height": 30,
-          "colors": "00ff00 ff0000", "flags": "-l"
+          "kind": "text",
+          "x": 0,
+          "y": 0,
+          "text": "ipv4: ${addr wlan0}",
+          "color": "white",
+          "font": "default"
         },
         {
-          "kind": "graph", "x": 180, "y": 20,
-          "graph_kind": "downspeedgraph",
-          "interface": "wlx7c8bca087ac3",
-          "width": 170, "height": 30,
-          "colors": "00ff00 ff0000", "flags": "-l"
+          "kind": "text",
+          "x": 0,
+          "y": 16,
+          "text": "down: ${downspeed wlan0}",
+          "color": "white",
+          "font": "default"
         },
-        { "kind": "text", "x": 0, "y": 58, "text": "ipv4: ${addr wlx7c8bca087ac3}", "color": "lim" },
-        { "kind": "text", "x": 0, "y": 78, "text": "download: ${totaldown wlx7c8bca087ac3}", "color": "lim" },
-        { "kind": "text", "x": 0, "y": 98, "text": "upload: ${totalup wlx7c8bca087ac3}", "color": "lim" }
+        {
+          "kind": "text",
+          "x": 0,
+          "y": 32,
+          "text": "up: ${upspeed wlan0}",
+          "color": "white",
+          "font": "default"
+        }
       ]
     },
     {
-      "id": "cpu",
+      "id": "cpu-total",
       "name": "CPU (razem)",
       "width": 350,
       "height": 60,
       "elements": [
-        { "kind": "text", "x": 0, "y": 0, "text": "cpu usage: $cpu%", "color": "lim" },
-        { "kind": "text", "x": 180, "y": 0, "text": "cpu tmp: ${hwmon coretemp temp 1}°C", "color": "lim" },
         {
-          "kind": "graph", "x": 0, "y": 20,
-          "graph_kind": "cpugraph",
-          "width": 170, "height": 30,
-          "colors": "00ff00 ff0000", "flags": "-t"
+          "kind": "text",
+          "x": 0,
+          "y": 0,
+          "text": "CPU: $cpu%",
+          "color": "white",
+          "font": "default"
         },
         {
-          "kind": "graph", "x": 180, "y": 20,
-          "graph_kind": "execgraph",
-          "command": "awk '{print $1/1000}' /sys/class/hwmon/hwmon*/temp1_input | head -n1",
-          "width": 170, "height": 30,
-          "colors": "00ff00 ff0000", "flags": "-t"
+          "kind": "graph",
+          "x": 0,
+          "y": 20,
+          "graph_kind": "cpugraph",
+          "width": 350,
+          "height": 30,
+          "colors": "ffffff 888888"
         }
       ]
     },
     {
       "id": "cpu-usage",
       "name": "CPU: użycie",
-      "width": 180,
-      "height": 58,
+      "width": 350,
+      "height": 60,
       "elements": [
-        { "kind": "text", "x": 0, "y": 0, "text": "cpu usage: $cpu%", "color": "lim" },
         {
-          "kind": "graph", "x": 0, "y": 20,
-          "graph_kind": "cpugraph",
-          "width": 170, "height": 30,
-          "colors": "00ff00 ff0000", "flags": "-t"
+          "kind": "text",
+          "x": 0,
+          "y": 0,
+          "text": "cpu usage: $cpu%",
+          "color": "white",
+          "font": "default"
+        },
+        {
+          "kind": "bar",
+          "x": 0,
+          "y": 20,
+          "graph_kind": "cpubar",
+          "width": 350,
+          "height": 8,
+          "color": "white"
         }
       ]
     },
     {
       "id": "cpu-temp",
       "name": "CPU: temperatura",
-      "width": 180,
-      "height": 58,
+      "width": 350,
+      "height": 60,
       "elements": [
-        { "kind": "text", "x": 0, "y": 0, "text": "cpu tmp: ${hwmon coretemp temp 1}°C", "color": "lim" },
         {
-          "kind": "graph", "x": 0, "y": 20,
-          "graph_kind": "execgraph",
-          "command": "awk '{print $1/1000}' /sys/class/hwmon/hwmon*/temp1_input | head -n1",
-          "width": 170, "height": 30,
-          "colors": "00ff00 ff0000", "flags": "-t"
+          "kind": "text",
+          "x": 0,
+          "y": 0,
+          "text": "cpu tmp: ${hwmon 0 temp 1}°C",
+          "color": "white",
+          "font": "default"
+        },
+        {
+          "kind": "bar",
+          "x": 0,
+          "y": 20,
+          "graph_kind": "cpubar",
+          "width": 350,
+          "height": 8,
+          "color": "white"
         }
       ]
     },
@@ -162,88 +181,376 @@
       "id": "ram",
       "name": "RAM",
       "width": 350,
-      "height": 105,
+      "height": 60,
       "elements": [
-        { "kind": "text", "x": 0, "y": 0, "text": "ram: $mem/$memmax | $memperc%", "color": "lim" },
         {
-          "kind": "graph", "x": 0, "y": 20,
-          "graph_kind": "memgraph",
-          "width": 350, "height": 30,
-          "colors": "00ff00 ff0000"
-        },
-        { "kind": "text", "x": 0, "y": 55, "text": "load: $loadavg", "color": "lim" },
-        { "kind": "text", "x": 0, "y": 75, "text": "uptime: $uptime", "color": "lim" }
-      ]
-    },
-    {
-      "id": "gpu",
-      "name": "GPU: temperatura i wentylator",
-      "width": 350,
-      "height": 58,
-      "elements": [
-        { "kind": "text", "x": 0, "y": 0, "text": "gpu tmp: ${hwmon nouveau temp 1}°C", "color": "lim" },
-        { "kind": "text", "x": 180, "y": 0, "text": "gpu fan: ${execi 5 awk '{printf \"%.0f%%\", ($1/255)*100}' /sys/class/hwmon/hwmon*/pwm1 2>/dev/null | head -n1}", "color": "lim" },
-        {
-          "kind": "graph", "x": 0, "y": 20,
-          "graph_kind": "execgraph",
-          "command": "awk '{print $1/1000}' /sys/class/hwmon/hwmon1/temp1_input",
-          "width": 170, "height": 30,
-          "colors": "00ff00 ff0000", "flags": "-t"
+          "kind": "text",
+          "x": 0,
+          "y": 0,
+          "text": "ram: $mem/$memmax | $memperc%",
+          "color": "white",
+          "font": "default"
         },
         {
-          "kind": "graph", "x": 180, "y": 20,
-          "graph_kind": "execgraph",
-          "command": "awk '{print ($1/255)*100}' /sys/class/hwmon/hwmon1/pwm1",
-          "width": 170, "height": 30,
-          "colors": "00ffff 0055ff", "flags": "-t"
+          "kind": "bar",
+          "x": 0,
+          "y": 20,
+          "graph_kind": "membar",
+          "width": 350,
+          "height": 8,
+          "color": "white"
         }
       ]
     },
     {
-      "id": "disk",
-      "name": "Dysk: użycie",
-      "width": 220,
-      "height": 54,
+      "id": "gpu-temp",
+      "name": "GPU: temperatura i wentylator",
+      "width": 350,
+      "height": 60,
       "elements": [
-        { "kind": "text", "x": 0, "y": 0, "text": "disk /: ${fs_used /}/${fs_size /}", "color": "lim" },
-        { "kind": "bar", "x": 0, "y": 20, "graph_kind": "fs_bar", "interface": "/", "width": 200, "height": 8, "color": "accent" },
-        { "kind": "text", "x": 0, "y": 34, "text": "free: ${fs_free /}", "color": "lim" }
+        {
+          "kind": "text",
+          "x": 0,
+          "y": 0,
+          "text": "gpu tmp: ${execi 5 nvidia-smi --query-gpu=temperature.gpu --format=csv,noheader}°C",
+          "color": "white",
+          "font": "default"
+        },
+        {
+          "kind": "text",
+          "x": 0,
+          "y": 16,
+          "text": "fan: ${execi 5 nvidia-smi --query-gpu=fan.speed --format=csv,noheader}",
+          "color": "white",
+          "font": "default"
+        }
+      ]
+    },
+    {
+      "id": "disk-usage",
+      "name": "Dysk: użycie",
+      "width": 350,
+      "height": 60,
+      "elements": [
+        {
+          "kind": "text",
+          "x": 0,
+          "y": 0,
+          "text": "disk /: ${fs_used /}/${fs_size /}",
+          "color": "white",
+          "font": "default"
+        },
+        {
+          "kind": "bar",
+          "x": 0,
+          "y": 20,
+          "graph_kind": "fs_bar",
+          "interface": "/",
+          "width": 350,
+          "height": 8,
+          "color": "white"
+        }
       ]
     },
     {
       "id": "load",
       "name": "Obciążenie systemu (load)",
-      "width": 260,
-      "height": 62,
+      "width": 350,
+      "height": 60,
       "elements": [
-        { "kind": "text", "x": 0, "y": 0, "text": "load: $loadavg", "color": "lim" },
         {
-          "kind": "graph", "x": 0, "y": 20,
+          "kind": "text",
+          "x": 0,
+          "y": 0,
+          "text": "load: $loadavg",
+          "color": "white",
+          "font": "default"
+        },
+        {
+          "kind": "graph",
+          "x": 0,
+          "y": 20,
           "graph_kind": "loadgraph",
-          "width": 250, "height": 35,
-          "colors": "00ff00 ff0000", "flags": "-l"
+          "width": 350,
+          "height": 30,
+          "colors": "ffffff 888888"
         }
       ]
     },
     {
       "id": "uptime",
       "name": "Czas pracy komputera",
-      "width": 190,
-      "height": 58,
+      "width": 350,
+      "height": 60,
       "elements": [
-        { "kind": "text", "x": 0, "y": 0, "text": "uptime: $uptime", "color": "lim" },
-        { "kind": "text", "x": 0, "y": 18, "text": "processes: $processes", "color": "lim" },
-        { "kind": "text", "x": 0, "y": 36, "text": "running: $running_processes", "color": "lim" }
+        {
+          "kind": "text",
+          "x": 0,
+          "y": 0,
+          "text": "uptime: $uptime\nprocesses: $processes\nrunning: $running_processes",
+          "color": "white",
+          "font": "default"
+        }
       ]
     },
     {
-      "id": "processes",
-      "name": "Procesy + pasek CPU",
-      "width": 260,
-      "height": 34,
+      "id": "top-processes-cpu",
+      "name": "Top procesy (CPU)",
+      "width": 350,
+      "height": 60,
       "elements": [
-        { "kind": "text", "x": 0, "y": 0, "text": "proc: $processes  run: $running_processes", "color": "lim" },
-        { "kind": "bar", "x": 0, "y": 20, "graph_kind": "cpubar", "width": 180, "height": 6, "color": "accent" }
+        {
+          "kind": "text",
+          "x": 0,
+          "y": 0,
+          "text": "NAME       CPU%  MEM%\n${top name 1}  ${top cpu 1}  ${top mem 1}\n${top name 2}  ${top cpu 2}  ${top mem 2}\n${top name 3}  ${top cpu 3}  ${top mem 3}",
+          "color": "white",
+          "font": "small"
+        }
+      ]
+    },
+    {
+      "id": "top-processes-mem",
+      "name": "Top procesy (RAM)",
+      "width": 350,
+      "height": 60,
+      "elements": [
+        {
+          "kind": "text",
+          "x": 0,
+          "y": 0,
+          "text": "NAME       MEM   RES\n${top_mem name 1}  ${top_mem mem 1}  ${top_mem mem_res 1}\n${top_mem name 2}  ${top_mem mem 2}  ${top_mem mem_res 2}\n${top_mem name 3}  ${top_mem mem 3}  ${top_mem mem_res 3}",
+          "color": "white",
+          "font": "small"
+        }
+      ]
+    },
+    {
+      "id": "disk-pie",
+      "name": "Dysk: wykres kołowy",
+      "width": 350,
+      "height": 60,
+      "elements": [
+        {
+          "kind": "text",
+          "x": 0,
+          "y": 0,
+          "text": "Dysk /: ${fs_used_perc /}%",
+          "color": "white",
+          "font": "bold"
+        },
+        {
+          "kind": "bar",
+          "x": 0,
+          "y": 20,
+          "graph_kind": "fs_bar",
+          "interface": "/",
+          "width": 350,
+          "height": 12,
+          "color": "white"
+        },
+        {
+          "kind": "text",
+          "x": 0,
+          "y": 38,
+          "text": "wolne: ${fs_free /}",
+          "color": "gray",
+          "font": "small"
+        }
+      ]
+    },
+    {
+      "id": "disk-free",
+      "name": "Dysk: wolne / zajęte",
+      "width": 350,
+      "height": 60,
+      "elements": [
+        {
+          "kind": "text",
+          "x": 0,
+          "y": 0,
+          "text": "free: ${fs_free /}\nused: ${fs_used /}\ntotal: ${fs_size /}",
+          "color": "white",
+          "font": "default"
+        }
+      ]
+    },
+    {
+      "id": "swap",
+      "name": "Swap",
+      "width": 350,
+      "height": 60,
+      "elements": [
+        {
+          "kind": "text",
+          "x": 0,
+          "y": 0,
+          "text": "swap: $swap/$swapmax | $swapperc%",
+          "color": "white",
+          "font": "default"
+        },
+        {
+          "kind": "bar",
+          "x": 0,
+          "y": 20,
+          "graph_kind": "swapbar",
+          "width": 350,
+          "height": 8,
+          "color": "white"
+        }
+      ]
+    },
+    {
+      "id": "battery",
+      "name": "Bateria",
+      "width": 350,
+      "height": 60,
+      "elements": [
+        {
+          "kind": "text",
+          "x": 0,
+          "y": 0,
+          "text": "bateria: ${battery_percent BAT0}% ${battery_time BAT0}",
+          "color": "white",
+          "font": "default"
+        },
+        {
+          "kind": "bar",
+          "x": 0,
+          "y": 20,
+          "graph_kind": "battery_bar",
+          "width": 350,
+          "height": 8,
+          "color": "white"
+        }
+      ]
+    },
+    {
+      "id": "system-info",
+      "name": "System: kernel + host",
+      "width": 350,
+      "height": 60,
+      "elements": [
+        {
+          "kind": "text",
+          "x": 0,
+          "y": 0,
+          "text": "host: $nodename\nkernel: $kernel\narch: $machine",
+          "color": "white",
+          "font": "default"
+        }
+      ]
+    },
+    {
+      "id": "weather",
+      "name": "Pogoda",
+      "width": 350,
+      "height": 60,
+      "elements": [
+        {
+          "kind": "text",
+          "x": 0,
+          "y": 0,
+          "text": "${execi 1800 curl -s 'wttr.in/?format=%l:+%t+%C+%w'}",
+          "color": "white",
+          "font": "default"
+        }
+      ]
+    },
+    {
+      "id": "dir-tree",
+      "name": "Struktura katalogów",
+      "width": 350,
+      "height": 60,
+      "elements": [
+        {
+          "kind": "text",
+          "x": 0,
+          "y": 0,
+          "text": "${execi 3600 cd ~ && tree -L 2 -d --noreport | head -n 5}",
+          "color": "white",
+          "font": "small"
+        }
+      ]
+    },
+    {
+      "id": "ascii-art",
+      "name": "Obraz ASCII",
+      "width": 350,
+      "height": 60,
+      "elements": [
+        {
+          "kind": "text",
+          "x": 0,
+          "y": 0,
+          "text": "${execi 3600 img2txt --width=40 --height=6 ~/obraz.png}",
+          "color": "white",
+          "font": "small"
+        }
+      ]
+    },
+    {
+      "id": "cpu-per-core",
+      "name": "CPU per-core",
+      "width": 350,
+      "height": 60,
+      "elements": [
+        {
+          "kind": "text",
+          "x": 0,
+          "y": 0,
+          "text": "cpu0: ${cpu cpu0}%  cpu1: ${cpu cpu1}%\ncpu2: ${cpu cpu2}%  cpu3: ${cpu cpu3}%",
+          "color": "white",
+          "font": "default"
+        }
+      ]
+    },
+    {
+      "id": "audio-volume",
+      "name": "Audio / Volume",
+      "width": 350,
+      "height": 60,
+      "elements": [
+        {
+          "kind": "text",
+          "x": 0,
+          "y": 0,
+          "text": "volume: ${execi 2 pactl get-sink-volume @DEFAULT_SINK@ | head -n1 | awk '{print $5}'}",
+          "color": "white",
+          "font": "default"
+        }
+      ]
+    },
+    {
+      "id": "network-total",
+      "name": "Network: transfer całkowity",
+      "width": 350,
+      "height": 60,
+      "elements": [
+        {
+          "kind": "text",
+          "x": 0,
+          "y": 0,
+          "text": "total down: ${totaldown wlan0}\ntotal up: ${totalup wlan0}",
+          "color": "white",
+          "font": "default"
+        }
+      ]
+    },
+    {
+      "id": "date-week",
+      "name": "Data + tydzień",
+      "width": 350,
+      "height": 60,
+      "elements": [
+        {
+          "kind": "text",
+          "x": 0,
+          "y": 0,
+          "text": "${time %A, %d %B %Y}\ntydzień: ${time %V}, dzień: ${time %j}",
+          "color": "white",
+          "font": "default"
+        }
       ]
     }
   ]
